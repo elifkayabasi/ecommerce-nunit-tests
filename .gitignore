@@ -1,0 +1,11 @@
+# Build output
+bin/
+obj/
+
+# macOS
+.DS_Store
+
+# Rider / VS
+.idea/
+.vs/
+*.user

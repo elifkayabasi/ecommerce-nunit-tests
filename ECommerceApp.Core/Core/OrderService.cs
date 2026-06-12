@@ -41,8 +41,13 @@ namespace ECommerceApp.Core.Core
         /// <summary>
         /// Sepetten sipariş oluşturur.
         /// BUG #7: Boş sepet kontrolü yok — boş sepette sipariş oluşuyor.
+        /// BUG #11: Minimum sipariş tutarı kontrolü yanlış (&lt; yerine &lt;= kullanılmalıydı).
+        ///          total == minOrderAmount olduğunda da sipariş VERİLMELİ, ama bu bug nedeniyle
+        ///          yalnızca total > minOrderAmount ise kabul ediliyor.
+        ///          Doğrusu: if (total &lt; minOrderAmount) — sınır değer dahil edilmeli
+        ///          Yazılan: if (total &lt;= minOrderAmount) — sınır değeri de reddediyor (BUG)
         /// </summary>
-        public Order PlaceOrder(Cart cart, string customerEmail)
+        public Order PlaceOrder(Cart cart, string customerEmail, decimal minOrderAmount = 0m)
         {
             if (string.IsNullOrWhiteSpace(customerEmail))
                 throw new ArgumentException("Müşteri e-posta adresi boş olamaz.", nameof(customerEmail));
@@ -51,6 +56,14 @@ namespace ECommerceApp.Core.Core
             // if (cart.IsEmpty) throw new InvalidOperationException("Sepet boş, sipariş verilemez.");
 
             var total = cart.GetTotal();
+
+            // BUG #11: Minimum sipariş tutarı kontrolü YANLIŞ
+            // Doğrusu: if (total < minOrderAmount) throw ...
+            // Yazılan: <= kullanılmış → sınır değerde de exception fırlatılıyor
+            if (minOrderAmount > 0 && total <= minOrderAmount)
+                throw new InvalidOperationException(
+                    $"Minimum sipariş tutarı {minOrderAmount:C2} olmalıdır. Sepet tutarı: {total:C2}");
+
             var order = new Order(cart.Items.ToList(), total, customerEmail);
             _orders.Add(order);
             cart.Clear();

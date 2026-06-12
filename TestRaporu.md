@@ -1,269 +1,369 @@
-# E-Ticaret Test Raporu
+# E-Ticaret Sistemi — Final Test Raporu
 
 **Proje:** ECommerceApp — C# / NUnit  
-**Tarih:** 28 Nisan 2026  
-**Test Cercevesi:** NUnit 4.x — .NET 10  
-**Toplam Test:** 17 | PASS: 7 | FAIL: 10
+**Test Tarihi:** 12 Haziran 2026  
+**Test Çerçevesi:** NUnit 4.x — .NET 10  
+**Toplam Test:** 25 | ✅ PASS: 12 | ❌ FAIL: 13
 
 ---
 
-## 1. Projeye Genel Bakis
-
-Bu projede temel bir e-ticaret akisi simule edildi. Kullanici urun secer, sepete ekler, siparis verir ve odeme yapar. Amac sistemi calismaz hale getirmek degil; bilerek eklenmis 9 adet bug'i 4 farkli test yontemiyle yakalamak.
+## 1. Proje Yapısı
 
 ```
 ECommerceApp/
  ├── ECommerceApp.Core/
  │    ├── Core/
- │    │    ├── Product.cs      ← BUG #1, #2
- │    │    ├── Cart.cs         ← BUG #4, #5, #6
- │    │    └── OrderService.cs ← BUG #7, #8, #9, #10
+ │    │    ├── Product.cs         ← BUG #1, #2
+ │    │    ├── Cart.cs            ← BUG #4, #5, #6
+ │    │    ├── DiscountService.cs ← BUG #3 (YENİ)
+ │    │    └── OrderService.cs    ← BUG #7, #8, #9, #10, #11 (YENİ)
  │    └── Program.cs
  │
  └── ECommerceApp.Tests/
       ├── UnitTests/
-      │    ├── CartUnitTests.cs   (White Box — TC-01 - TC-05)
-      │    ├── BlackBoxTests.cs   (Black Box — TC-06 - TC-08)
-      │    └── GrayBoxTests.cs   (Gray Box  — TC-09 - TC-12)
+      │    ├── CartUnitTests.cs         (White Box — TC-01..05)
+      │    ├── BlackBoxTests.cs         (Black Box — TC-06..08)
+      │    ├── GrayBoxTests.cs          (Gray Box  — TC-09..12, TC-17)
+      │    ├── DiscountServiceTests.cs  (White Box — TC-18..22) ← YENİ
+      │    └── MinOrderTests.cs         (Black Box — TC-23..25) ← YENİ
       └── IntegrationTests/
-           └── OrderFlowIntegrationTests.cs (Integration — TC-13 - TC-16)
+           └── OrderFlowIntegrationTests.cs (Integration — TC-13..16)
 ```
 
 ---
 
-## 2. Bug Katalogu
+## 2. STLC — Yazılım Test Yaşam Döngüsü
 
-Bug'lari kodun icine yorum satirlariyla isaretledim, nerede oldugu kolayca gorulebilsin diye.
-Not: Daha once raporda gecen "BUG #3 (IsAvailable)" kaldirildi; cunku Product.IsAvailable() metodu Stock > 0 seklinde zaten dogru davranisi sergiliyor.
+### 2.1 Gereksinim Analizi (Requirement Analysis)
 
-| Bug # | Dosya | Aciklama | Etki |
-|-------|-------|----------|------|
-| BUG #1 | Product.cs | Fiyat negatif olabilir, validasyon yok | Yanlis siparis tutari |
-| BUG #2 | Product.cs | Stok negatif olabilir, validasyon yok | Mantiksal tutarsizlik |
-| BUG #4 | Cart.cs | AddItem() stok kontrolu yapmiyor | Stokta olmayan urun sepete giriyor |
-| BUG #5 | Cart.cs | RemoveItem() bulunamayan urunu sessizce gecisiyor | Hata hic belli olmuyor |
-| BUG #6 | Cart.cs | Iskonto yuzde degil sabit 10 TL cikariyor | Yanlis fiyatlandirma |
-| BUG #7 | OrderService.cs | PlaceOrder() bos sepet kontrolu yapmiyor | Bos siparis olusabiliyor |
-| BUG #8 | OrderService.cs | ProcessPayment() negatif tutari kabul ediyor | Finansal hata |
-| BUG #9 | OrderService.cs | CancelOrder() Shipped siparisi de iptal ediyor | Lojistik tutarsizligi |
-| BUG #10 | OrderService.cs | E-posta karsilastirmasi case-sensitive | Musteri bulunamiyor |
+E-ticaret sisteminin temel gereksinimleri:
 
----
+| # | Gereksinim | Öncelik |
+|---|-----------|---------|
+| R1 | Kullanıcı ürün seçip sepete ekleyebilmeli | Yüksek |
+| R2 | Stokta olmayan ürün sepete eklenememeli | Yüksek |
+| R3 | İskonto %0–%100 arasında olmalı | Orta |
+| R4 | Minimum sipariş tutarı karşılanmalı (sınır dahil) | Orta |
+| R5 | Boş sepette sipariş verilemez | Yüksek |
+| R6 | Negatif ödeme kabul edilmemeli | Yüksek |
+| R7 | Kargoya verilen sipariş iptal edilemez | Orta |
+| R8 | E-posta araması büyük/küçük harfe duyarsız olmalı | Düşük |
 
-## 3. Test Sonuclari
+### 2.2 Test Planı (Test Plan)
 
-### 3.1 Unit Test (White Box) — TC-01 - TC-05
+- **Test türleri:** Unit (White Box), Black Box, Gray Box, Integration
+- **Test teknikleri:** Equivalence Partitioning (EP), Boundary Value Analysis (BVA)
+- **Kapsam:** Tüm Core sınıfları (Product, Cart, DiscountService, OrderService)
+- **Test ortamı:** .NET 10, NUnit 4.x, dotnet test CLI
+- **Hedef:** Minimum 20 test case, kasıtlı bug'lar tespit edilmeli
 
-White Box testlerde kodun ic yapisini biliyoruz; hangi satirda ne yapildigi belli. Bu yuzden iskonto formulunun yanlis oldugunu veya stok kontrolunun yorum satirina alindigini direkt gorebiliyoruz.
+### 2.3 Test Tasarımı (Test Design)
 
-| TC | Test Adi | Beklenti | Sonuc | Bug |
-|----|----------|----------|-------|-----|
-| TC-01 | AddItem_ValidProduct_AddsToCart | Gecerli urun sepete eklenir | PASS | — |
-| TC-02 | AddItem_OutOfStockProduct_ThrowsException_BUG4 | Stok=0 → InvalidOperationException | FAIL | BUG #4 |
-| TC-03 | GetTotal_WithDiscount_CalculatesCorrectly_BUG6 | %20 iskonto → 24.000 TL | FAIL | BUG #6 |
-| TC-04 | RemoveItem_NonExistentProduct_ThrowsException_BUG5 | Olmayan urun → exception | FAIL | BUG #5 |
-| TC-05 | AddItem_ZeroQuantity_ThrowsArgumentException | Sifir miktar → ArgumentException | PASS | — |
+Testler 4 kategoride tasarlandı. Her test için:
+- EP sınıfı (Geçerli / Geçersiz)
+- BVA değeri (Alt sınır / Üst sınır / Sınır±1)
+- Beklenen sonuç (PASS / FAIL) önceden belirlendi
 
-**TC-02 neden fail oldu:**
-
-Stok=0 olan bir urunu sepete ekleyince exception bekliyordum ama hic bir sey olmadi. Cart.cs'e bakinca stok kontrolunun yorum satirina alindigini gordum, yani bug orada.
+### 2.4 Test Yürütme (Test Execution)
 
 ```
-Expected: <System.InvalidOperationException>
-But was:  null
-// Cart.cs — stok kontrolu eksik (yorum satirina alinmis)
+dotnet test --verbosity normal
 ```
 
-**TC-03 neden fail oldu:**
+Tüm 25 test otomatik olarak çalıştırıldı.
 
-Bu biraz ilginc bir bug. Formulun `total * (1 - discountPercent / 100)` olmasi gerekiyor ama kod sabit 10 TL cikariyor. Test edince fark ettim ki 30.000 TL uzerinden %20 iskonto uygulamasi gerekiyorken 29.990 TL donuyor.
-
-```
-Expected: 24000m   (30000 * 0.80)
-But was:  29990m   (30000 - 10)  ← BUG #6
-```
-
-**TC-04 neden fail oldu:**
-
-Sepette olmayan bir urunu silmeye calisinca exception gelmesi lazim, ama RemoveItem() item null olunca sessizce gecip gidiyor. Bu tur sessiz hatalar production'da cok zor fark edilir.
+### 2.5 Test Sonucu ve Raporlama (Test Result & Reporting)
 
 ```
-Expected: <System.InvalidOperationException>
-But was:  null
-// RemoveItem: item bulunamazsa sessizce devam ediyor
+Toplam test sayısı : 25
+Geçti (PASS)       : 12
+Başarısız (FAIL)   : 13
+Toplam süre        : 0,4471 saniye
 ```
 
 ---
 
-### 3.2 Black Box Test — TC-06 - TC-08
+## 3. Hata Kavramları
 
-Black Box testlerde koda bakma imkanim yok, sadece sisteme ne verdigime ve ne aldigima bakiyorum. Hangi input hangi output'u vermeli sorusuna odaklaniyoruz.
+### Error (İnsan Hatası)
+Geliştiricinin yaptığı düşünce ya da kodlama yanlışı.
 
-| TC | Test Adi | Beklenti | Sonuc | Bug |
-|----|----------|----------|-------|-----|
-| TC-06 | PlaceOrder_EmptyCart_ThrowsException_BUG7 | Bos sepet → exception | FAIL | BUG #7 |
-| TC-07 | ProcessPayment_NegativeAmount_ThrowsException_BUG8 | Negatif odeme → exception | FAIL | BUG #8 |
-| TC-08 | ProcessPayment_ExactAmount_SetsStatusConfirmed | Tam odeme → Confirmed | PASS | — |
+> **Örnek:** Geliştirici, `GetTotal()` metodunda iskonto formülünü uygularken  
+> `total * (1 - discountPercent / 100m)` yerine `total - 10` yazmış.  
+> Bu bir *human error* (insan hatası)'dır.
 
-**TC-06 neden fail oldu:**
+---
 
-Bos sepete siparis verilince sistemin buna izin vermemesi gerekiyor. Ama PlaceOrder() bunu kontrol etmiyor, bos siparis rahatca olusturuluyor.
+### Fault (Kusur / Kod Hatası)
+Error'ın koda yansıyan hali — kaynak koddaki yanlış satır.
 
+> **Örnek:** [Cart.cs](file:///Users/elif/projects/school_projects/proje-yazılım-kalite/ECommerceApp/ECommerceApp.Core/Core/Cart.cs) 57. satır:
+> ```csharp
+> total = total - 10;  // FAULT: sabit 10 çıkarılıyor, yüzde uygulanmıyor
+> ```
+
+---
+
+### Failure (Başarısızlık)
+Sistemin çalışma zamanında yanlış davranış sergilemesi.
+
+> **Örnek:** `GetTotal(discountPercent: 20)` çağrısı 30.000 TL'lik sepet için  
+> `24.000 TL` yerine `29.990 TL` döndürüyor.  
+> Bu bir *runtime failure*'dır.
+
+---
+
+### Defect / Bug (Hata Kaydı)
+Test sırasında yakalanan ve kayıt altına alınan davranış problemi.
+
+> **Örnek:** BUG #6 → "Cart.GetTotal() iskonto hesabı yanlış: yüzde uygulamak yerine sabit 10 TL çıkarıyor."  
+> Bu bir *defect*'tir — bug takip sistemine kaydedilir.
+
+---
+
+## 4. Test Stratejileri
+
+### Agile Testing
+Testler kodla eş zamanlı yazılır; her yeni özelliğe test eklenir. Bu projede her yeni sınıf (`DiscountService`, `MinOrderTests`) yazılınca hemen testleri de oluşturuldu.
+
+### Risk-Based Testing
+En kritik senaryolar önce test edildi. Stok kontrolü (BUG #4), ödeme doğrulama (BUG #8) ve sipariş limiti (BUG #11) gibi finansal etkisi yüksek alanlar önceliklendirildi.
+
+### Regression Testing
+Yeni özellikler eklendiğinde (`DiscountService`, `minOrderAmount`) mevcut 17 test yeniden çalıştırıldı; eski testlerin bozulmadığı doğrulandı. Bu `dotnet test` komutuyla otomatik yapıldı.
+
+---
+
+## 5. Bug Kataloğu (11 Bug)
+
+| Bug # | Dosya | Açıklama | Etki | Durum |
+|-------|-------|----------|------|-------|
+| BUG #1 | Product.cs | Fiyat negatif olabilir, validasyon yok | Yanlış fiyatlandırma | ❌ FAIL |
+| BUG #2 | Product.cs | Stok negatif olabilir, validasyon yok | Mantıksal tutarsızlık | ❌ FAIL |
+| BUG #3 | DiscountService.cs | %0–100 aralığı dışı iskonto kabul ediliyor | Negatif toplam çıkabilir | ❌ FAIL |
+| BUG #4 | Cart.cs | AddItem() stok kontrolü yapmıyor | Stokta olmayan ürün sepete giriyor | ❌ FAIL |
+| BUG #5 | Cart.cs | RemoveItem() bulunamayan ürünü sessizce geçiyor | Hata fark edilmiyor | ❌ FAIL |
+| BUG #6 | Cart.cs | İskonto yüzde değil sabit 10 TL çıkarıyor | Yanlış fiyatlandırma | ❌ FAIL |
+| BUG #7 | OrderService.cs | PlaceOrder() boş sepet kontrolü yapmıyor | Boş sipariş oluşabiliyor | ❌ FAIL |
+| BUG #8 | OrderService.cs | ProcessPayment() negatif tutarı kabul ediyor | Finansal hata | ❌ FAIL |
+| BUG #9 | OrderService.cs | CancelOrder() Shipped siparişi de iptal ediyor | Lojistik tutarsızlığı | ❌ FAIL |
+| BUG #10 | OrderService.cs | E-posta karşılaştırması case-sensitive | Müşteri bulunamıyor | ❌ FAIL |
+| BUG #11 | OrderService.cs | Minimum tutar kontrolünde `<=` yerine `<` kullanılmalıydı | Sınır değer reddediliyor | ❌ FAIL |
+
+---
+
+## 6. Test Case Tablosu (25 Test)
+
+| TC | Tür | EP / BVA | Test Adı | Beklenti | Sonuç | Bug |
+|----|-----|----------|----------|----------|-------|-----|
+| TC-01 | White Box | EP: Geçerli | AddItem_ValidProduct_AddsToCart | PASS | ✅ PASS | — |
+| TC-02 | White Box | EP: Geçersiz | AddItem_OutOfStockProduct_ThrowsException | FAIL | ❌ FAIL | BUG #4 |
+| TC-03 | White Box | EP: Geçerli | GetTotal_WithDiscount_CalculatesCorrectly | FAIL | ❌ FAIL | BUG #6 |
+| TC-04 | White Box | EP: Geçersiz | RemoveItem_NonExistentProduct_ThrowsException | FAIL | ❌ FAIL | BUG #5 |
+| TC-05 | White Box | BVA: Alt Sınır (0) | AddItem_ZeroQuantity_ThrowsArgumentException | PASS | ✅ PASS | — |
+| TC-06 | Black Box | EP: Geçersiz | PlaceOrder_EmptyCart_ThrowsException | FAIL | ❌ FAIL | BUG #7 |
+| TC-07 | Black Box | EP: Geçersiz | ProcessPayment_NegativeAmount_ThrowsException | FAIL | ❌ FAIL | BUG #8 |
+| TC-08 | Black Box | EP: Geçerli | ProcessPayment_ExactAmount_SetsStatusConfirmed | PASS | ✅ PASS | — |
+| TC-09 | Gray Box | EP: Geçerli | GetOrdersByCustomer_CaseInsensitive | FAIL | ❌ FAIL | BUG #10 |
+| TC-10 | Gray Box | EP: Geçersiz | CancelOrder_ShippedOrder_ThrowsException | FAIL | ❌ FAIL | BUG #9 |
+| TC-11 | Gray Box | EP: Geçerli | GetTotal_NoDiscount_ReturnsCorrectSum | PASS | ✅ PASS | — |
+| TC-12 | Gray Box | BVA: Alt Sınır (-1) | Product_NegativePrice_ThrowsArgumentException | FAIL | ❌ FAIL | BUG #1 |
+| TC-13 | Integration | EP: Geçerli | FullOrderFlow_HappyPath_OrderConfirmed | PASS | ✅ PASS | — |
+| TC-14 | Integration | EP: Geçersiz | OrderFlow_OutOfStockProduct_ShouldFail | FAIL | ❌ FAIL | BUG #4 |
+| TC-15 | Integration | EP: Geçerli | OrderFlow_PartialPayment_OrderStaysPending | PASS | ✅ PASS | — |
+| TC-16 | Integration | EP: Geçerli | GetOrdersByCustomer_MultipleCustomers | PASS | ✅ PASS | — |
+| TC-17 | Gray Box | BVA: Alt Sınır (-1) | Product_WhenStockIsNegative_ShouldThrowException | FAIL | ❌ FAIL | BUG #2 |
+| TC-18 | White Box | BVA: Alt Sınır (0) | ApplyDiscount_ZeroPercent_ReturnsSameTotal | PASS | ✅ PASS | — |
+| TC-19 | White Box | EP: Geçerli Orta | ApplyDiscount_FiftyPercent_ReturnsHalfTotal | PASS | ✅ PASS | — |
+| TC-20 | White Box | BVA: Üst Sınır (100) | ApplyDiscount_HundredPercent_ReturnsZero | PASS | ✅ PASS | — |
+| TC-21 | White Box | BVA: Üst Sınır+1 (101) | ApplyDiscount_OverHundredPercent_ThrowsException | FAIL | ❌ FAIL | BUG #3 |
+| TC-22 | White Box | BVA: Alt Sınır-1 (-1) | ApplyDiscount_NegativePercent_ThrowsException | FAIL | ❌ FAIL | BUG #3 |
+| TC-23 | Black Box | BVA: Alt Sınır-1 (499) | PlaceOrder_BelowMinAmount_ThrowsException | PASS | ✅ PASS | — |
+| TC-24 | Black Box | BVA: Tam Sınır (500) | PlaceOrder_ExactMinAmount_ShouldSucceed | FAIL | ❌ FAIL | BUG #11 |
+| TC-25 | Black Box | BVA: Alt Sınır+1 (600) | PlaceOrder_AboveMinAmount_ShouldSucceed | PASS | ✅ PASS | — |
+
+---
+
+## 7. Test Türü Dağılımı
+
+| Tür | Test Sayısı | PASS | FAIL |
+|-----|-------------|------|------|
+| White Box (Unit) | 8 | 4 | 4 |
+| Black Box | 6 | 4 | 2 |
+| Gray Box | 5 | 1 | 4 |
+| Integration | 4 | 3 | 1 |
+| **Toplam** | **25** | **12** | **13** |
+
+---
+
+## 8. Başarısız Test Detayları
+
+### TC-02 — BUG #4 (White Box)
+Stok=0 olan ürün sepete eklenince `InvalidOperationException` bekleniyor.  
+`Cart.AddItem()` içindeki stok kontrolü yorum satırına alınmış.
 ```
 Expected: <System.InvalidOperationException>
 But was:  null
-// PlaceOrder() — bos sepet kontrolu yok
 ```
 
-**TC-07 neden fail oldu:**
+### TC-03 — BUG #6 (White Box)
+%20 iskonto uygulandığında 30.000 × 0.80 = 24.000 TL bekleniyor.  
+`Cart.GetTotal()` sabit 10 TL çıkarıyor → 29.990 TL dönüyor.
+```
+Expected: 24000m
+But was:  29990m
+```
 
-Negatif odeme tutari mantikli bir senaryo degil, sistemin bunu reddetmesi lazim. Ama ProcessPayment() tutarin isaretine bakmiyor.
+### TC-04 — BUG #5 (White Box)
+Sepette olmayan ürün çıkarılınca exception bekleniyor.  
+`RemoveItem()` item null ise sessizce devam ediyor.
+```
+Expected: <System.InvalidOperationException>
+But was:  null
+```
 
+### TC-06 — BUG #7 (Black Box)
+Boş sepette sipariş verilince exception bekleniyor.  
+`PlaceOrder()` boş sepet kontrolü yapmıyor.
+```
+Expected: <System.InvalidOperationException>
+But was:  null
+```
+
+### TC-07 — BUG #8 (Black Box)
+Negatif ödeme tutarı işleme alınmamalı.  
+`ProcessPayment()` tutarın işaretini kontrol etmiyor.
 ```
 Expected: <System.ArgumentException>
 But was:  null
-// ProcessPayment() — negatif tutar validasyonu yok
 ```
 
----
-
-### 3.3 Gray Box Test — TC-09 - TC-12, TC-17
-
-Gray Box burada biraz iki tarafli bir bakis: kodu tamamen bilmesek de state machine'in nasil calmasi gerektigini veya formulun ne olmasi gerektigini biliyoruz. Hem ic mantigi hem dis davranisi test ediyoruz.
-
-| TC | Test Adi | Beklenti | Sonuc | Bug |
-|----|----------|----------|-------|-----|
-| TC-09 | GetOrdersByCustomer_CaseInsensitive_ReturnsOrders_BUG10 | Buyuk/kucuk harf fark etmemeli | FAIL | BUG #10 |
-| TC-10 | CancelOrder_ShippedOrder_ThrowsException_BUG9 | Shipped → iptal exception | FAIL | BUG #9 |
-| TC-11 | GetTotal_NoDiscount_ReturnsCorrectSum | Iskontosuz toplam dogru | PASS | — |
-| TC-12 | Product_NegativePrice_ThrowsArgumentException_BUG1 | Negatif fiyat → exception | FAIL | BUG #1 |
-| TC-17 | Product_WhenStockIsNegative_ShouldThrowException | Negatif stok → exception | FAIL | BUG #2 |
-
-**TC-09 neden fail oldu:**
-
-Bunu ilk basta atladigim bir bug'di acikcasi. Siparisi "Musteri@EXAMPLE.COM" ile olusturuyorum, sonra "musteri@example.com" ile sorguluyorum. Donen siparis sayisi 0 cikiyor cunku karsilastirma case-sensitive yapiliyor.
-
+### TC-09 — BUG #10 (Gray Box)
+"Musteri@EXAMPLE.COM" ile oluşturulan sipariş "musteri@example.com" ile sorgulanınca 1 sipariş dönmeli.  
+`GetOrdersByCustomer()` case-sensitive karşılaştırma yapıyor.
 ```
 Expected: 1
 But was:  0
-// "Musteri@EXAMPLE.COM" != "musteri@example.com"
 ```
 
-**TC-10 neden fail oldu:**
-
-Kargoya verilmis (Shipped) bir siparis iptal edilemez olmali; bu lojistik acisindan mantikli. Ama CancelOrder() sadece Delivered durumunu engelliyor, Shipped'i geciriyor.
-
-```
-Expected: <System.InvalidOperationException>
-But was:  null
-// CancelOrder() — Shipped durumu kontrol edilmiyor
-```
-
-**TC-12 neden fail oldu:**
-
-Product constructor'a negatif fiyat verilince hata gelmesi bekleniyor ama hic bir dogrulama yok, nesne sorunsuz olusturuluyor.
-
-```
-Expected: <System.ArgumentException>
-But was:  null
-// Product constructor'da fiyat validasyonu yok
-```
-
-**TC-17 neden fail oldu:**
-
-Negatif stok degeri girmek mantikli degil; Product olusurken reddedilmesi (exception) gerekir. Ancak Product icinde stok icin dogrulama olmadigi icin nesne sorunsuz olusuyor.
-
-```
-Expected: <System.ArgumentException>
-But was:  null
-// Product constructor'da stok validasyonu yok
-```
-
----
-
-### 3.4 Integration Test — TC-13 - TC-16
-
-Integration testlerde Cart, OrderService ve Product birlikte calisiyor. Burada amac tek bir sinifi degil, tam kullanici akisini test etmek.
-
-| TC | Test Adi | Beklenti | Sonuc | Bug |
-|----|----------|----------|-------|-----|
-| TC-13 | FullOrderFlow_HappyPath_OrderConfirmed | Tam akis → Confirmed | PASS | — |
-| TC-14 | OrderFlow_OutOfStockProduct_ShouldFail_BUG4 | Stok=0 urun sepete girmemeli | FAIL | BUG #4 |
-| TC-15 | OrderFlow_PartialPayment_OrderStaysPending | Eksik odeme → Pending | PASS | — |
-| TC-16 | GetOrdersByCustomer_MultipleCustomers_ReturnsCorrectOrders | Musteri siparisleri karismamali | PASS | — |
-
-**TC-14 neden fail oldu:**
-
-Bu testte beklenen davranis stok=0 olan urunun sepete eklenememesidir. Ancak Cart.AddItem icinde stok kontrolu olmadigi icin exception gelmez ve test bu noktada fail eder. (Bu test bos sepet senaryosunu (BUG #7) dogrudan yakalamiyor.)
-
+### TC-10 — BUG #9 (Gray Box)
+Shipped durumundaki sipariş iptal edilince exception bekleniyor.  
+`CancelOrder()` yalnızca Delivered durumunu engelliyor; Shipped geçiyor.
 ```
 Expected: <System.InvalidOperationException>
 But was:  null
 ```
 
----
-
-## 4. Ozet Tablo
-
-| TC | Tur | Test Adi | Sonuc | Bug |
-|----|-----|----------|-------|-----|
-| TC-01 | White Box | AddItem_ValidProduct_AddsToCart | PASS | — |
-| TC-02 | White Box | AddItem_OutOfStockProduct_ThrowsException_BUG4 | FAIL | BUG #4 |
-| TC-03 | White Box | GetTotal_WithDiscount_CalculatesCorrectly_BUG6 | FAIL | BUG #6 |
-| TC-04 | White Box | RemoveItem_NonExistentProduct_ThrowsException_BUG5 | FAIL | BUG #5 |
-| TC-05 | White Box | AddItem_ZeroQuantity_ThrowsArgumentException | PASS | — |
-| TC-06 | Black Box | PlaceOrder_EmptyCart_ThrowsException_BUG7 | FAIL | BUG #7 |
-| TC-07 | Black Box | ProcessPayment_NegativeAmount_ThrowsException_BUG8 | FAIL | BUG #8 |
-| TC-08 | Black Box | ProcessPayment_ExactAmount_SetsStatusConfirmed | PASS | — |
-| TC-09 | Gray Box | GetOrdersByCustomer_CaseInsensitive_ReturnsOrders_BUG10 | FAIL | BUG #10 |
-| TC-10 | Gray Box | CancelOrder_ShippedOrder_ThrowsException_BUG9 | FAIL | BUG #9 |
-| TC-11 | Gray Box | GetTotal_NoDiscount_ReturnsCorrectSum | PASS | — |
-| TC-12 | Gray Box | Product_NegativePrice_ThrowsArgumentException_BUG1 | FAIL | BUG #1 |
-| TC-17 | Gray Box | Product_WhenStockIsNegative_ShouldThrowException | FAIL | BUG #2 |
-| TC-13 | Integration | FullOrderFlow_HappyPath_OrderConfirmed | PASS | — |
-| TC-14 | Integration | OrderFlow_OutOfStockProduct_ShouldFail_BUG4 | FAIL | BUG #4 |
-| TC-15 | Integration | OrderFlow_PartialPayment_OrderStaysPending | PASS | — |
-| TC-16 | Integration | GetOrdersByCustomer_MultipleCustomers_ReturnsCorrectOrders | PASS | — |
-
----
-
-## 5. dotnet test Ciktisi
-
+### TC-12 — BUG #1 (Gray Box)
+Negatif fiyatlı ürün oluşturulunca `ArgumentException` bekleniyor.  
+`Product` constructor'da fiyat validasyonu yok.
 ```
-Toplam test sayisi: 17
-     Gecti    : 7
-     Basarisiz: 10
- Toplam sure  : 0,3788 Saniye
+Expected: <System.ArgumentException>
+But was:  null
 ```
 
+### TC-14 — BUG #4 (Integration)
+Uçtan uca akışta stok=0 ürün sepete eklenememelidir.  
+`Cart.AddItem()` stok kontrolü yapmadığı için exception gelmiyor.
+```
+Expected: <System.InvalidOperationException>
+But was:  null
+```
+
+### TC-17 — BUG #2 (Gray Box)
+Negatif stok ile ürün oluşturulunca `ArgumentException` bekleniyor.  
+`Product` constructor'da stok validasyonu yok.
+```
+Expected: <System.ArgumentException>
+But was:  null
+```
+
+### TC-21 — BUG #3 (White Box / BVA Üst Sınır+1)
+%101 iskonto verilince `ArgumentOutOfRangeException` bekleniyor.  
+`DiscountService.ApplyDiscount()` aralık kontrolü yapmıyor; negatif tutar dönüyor.
+```
+Expected: <System.ArgumentOutOfRangeException>
+But was:  null
+```
+
+### TC-22 — BUG #3 (White Box / BVA Alt Sınır-1)
+Negatif iskonto verilince `ArgumentOutOfRangeException` bekleniyor.  
+`DiscountService.ApplyDiscount()` aralık kontrolü yapmıyor; tutar artıyor (zam etkisi).
+```
+Expected: <System.ArgumentOutOfRangeException>
+But was:  null
+```
+
+### TC-24 — BUG #11 (Black Box / BVA Tam Sınır)
+500 TL sepet, minOrderAmount=500 TL → sipariş kabul edilmeli (exception YOK).  
+`PlaceOrder()` `total <= minOrderAmount` kullandığı için tam eşit değerde de exception fırlatıyor.
+```
+Expected: No Exception to be thrown
+But was:  InvalidOperationException: Minimum sipariş tutarı ₺500,00 olmalıdır. Sepet tutarı: ₺500,00
+```
+
 ---
 
-## 6. Duzeltme Onerileri
+## 9. Equivalence Partitioning Özeti
 
-Bug'lari kasitli olarak koda yorum satirlari olarak biraktim, duzeltmek icin su degisiklikler yapilmali:
+### DiscountService — discountPercent Parametresi
 
-| Bug # | Yapilmasi Gereken |
+| Sınıf | Aralık | Örnek Değer | Beklenti | Test |
+|-------|--------|-------------|----------|------|
+| Geçersiz (alt) | < 0 | -10 | Exception | TC-22 ❌ |
+| Geçerli (sınır alt) | = 0 | 0 | Tutar değişmez | TC-18 ✅ |
+| Geçerli (orta) | 1–99 | 50 | Doğru hesap | TC-19 ✅ |
+| Geçerli (sınır üst) | = 100 | 100 | 0 TL | TC-20 ✅ |
+| Geçersiz (üst) | > 100 | 101 | Exception | TC-21 ❌ |
+
+### OrderService — minOrderAmount (BVA)
+
+| Değer | Açıklama | Beklenti | Test |
+|-------|----------|----------|------|
+| 499 TL | Sınır - 1 | Exception | TC-23 ✅ |
+| 500 TL | Tam sınır | Kabul | TC-24 ❌ (BUG #11) |
+| 600 TL | Sınır + 1 | Kabul | TC-25 ✅ |
+
+---
+
+## 10. dotnet test Çıktısı
+
+```
+Toplam test sayısı : 25
+     Geçti         : 12
+     Başarısız     : 13
+ Toplam süre       : 0,4471 Saniye
+```
+
+---
+
+## 11. Düzeltme Önerileri
+
+| Bug # | Yapılması Gereken |
 |-------|-------------------|
-| BUG #1 | Product constructor'a `if (price < 0) throw new ArgumentException(...)` ekle |
-| BUG #4 | Cart.AddItem() icine `if (product.Stock < quantity) throw new InvalidOperationException(...)` ekle |
-| BUG #5 | Cart.RemoveItem() icinde item null gelirse exception firlatilmali |
-| BUG #6 | Cart.GetTotal() formulunu `total * (1 - discountPercent / 100m)` olarak duzelt |
-| BUG #7 | OrderService.PlaceOrder() basina `if (cart.IsEmpty) throw new InvalidOperationException(...)` ekle |
-| BUG #8 | OrderService.ProcessPayment() icine `if (paymentAmount <= 0) throw new ArgumentException(...)` ekle |
-| BUG #9 | OrderService.CancelOrder() icine Shipped kontrolu ekle |
-| BUG #10 | GetOrdersByCustomer() karsilastirmasini `StringComparison.OrdinalIgnoreCase` ile yap |
+| BUG #1 | `Product` constructor: `if (price < 0) throw new ArgumentException(...)` ekle |
+| BUG #2 | `Product` constructor: `if (stock < 0) throw new ArgumentException(...)` ekle |
+| BUG #3 | `DiscountService.ApplyDiscount()`: `if (discountPercent < 0 \|\| discountPercent > 100) throw new ArgumentOutOfRangeException(...)` ekle |
+| BUG #4 | `Cart.AddItem()`: `if (product.Stock < quantity) throw new InvalidOperationException(...)` ekle |
+| BUG #5 | `Cart.RemoveItem()`: item null ise `throw new InvalidOperationException(...)` fırlat |
+| BUG #6 | `Cart.GetTotal()`: `total = total * (1 - discountPercent / 100m)` şeklinde düzelt |
+| BUG #7 | `OrderService.PlaceOrder()`: `if (cart.IsEmpty) throw new InvalidOperationException(...)` ekle |
+| BUG #8 | `OrderService.ProcessPayment()`: `if (paymentAmount <= 0) throw new ArgumentException(...)` ekle |
+| BUG #9 | `OrderService.CancelOrder()`: `if (order.Status == OrderStatus.Shipped) throw new InvalidOperationException(...)` ekle |
+| BUG #10 | `GetOrdersByCustomer()`: `StringComparison.OrdinalIgnoreCase` kullan |
+| BUG #11 | `OrderService.PlaceOrder()`: `total <= minOrderAmount` yerine `total < minOrderAmount` yaz |
 
 ---
 
-## 7. Test Turleri Karsilastirmasi
+## 12. Test Türleri Karşılaştırması
 
-| Tur | Ne Test Eder | Ic Kodu Bilir mi | Bu Projede |
+| Tür | Ne Test Eder | İç Kodu Bilir mi | Bu Projede |
 |-----|-------------|------------------|------------|
-| White Box | Dallar, donguler, ic mantik | Evet | Cart mantigi, iskonto formulu |
-| Black Box | Girdi/Cikti sozlesmesi | Hayir | OrderService public API |
-| Gray Box | Kismi ic bilgi + dis davranis | Kismen | State machine, sinir deger analizi |
-| Integration | Bilesenlerin birlikte calismasi | Genel | Uctan uca siparis akisi |
+| White Box | Dallar, döngüler, iç mantık | Evet | Cart iskonto formülü, DiscountService aralık kontrolü |
+| Black Box | Girdi/Çıktı sözleşmesi | Hayır | OrderService public API, minimum sipariş sınırı |
+| Gray Box | Kısmi iç bilgi + dış davranış | Kısmen | State machine geçişleri, e-posta karşılaştırması |
+| Integration | Bileşenlerin birlikte çalışması | Genel | Uçtan uca sipariş akışı |
 
 ---
 
-*dotnet test komutuyla calistirilan 16 test senaryosunun raporu.*
+*dotnet test komutuyla çalıştırılan 25 test senaryosunun final raporu.*
